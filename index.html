@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>For You, Ara</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#080309;color:#f8b6d1}canvas{display:block;width:100vw;height:100dvh;cursor:pointer;touch-action:manipulation} .dedication{position:fixed;top:0;left:0;right:0;text-align:center;pointer-events:none;padding:clamp(17px,4vh,34px) 14px 0;font-family:Georgia,'Times New Roman',serif;text-shadow:0 2px 14px #170810,0 0 28px #a33b65;animation:appear 2s ease both}.eyebrow{font:10px monospace;letter-spacing:.30em;color:#c7809d;margin-bottom:8px}.message{font-size:clamp(20px,4.4vw,34px);line-height:1.25;font-weight:normal;margin:0;color:#fbd0e1}.name{font-size:clamp(17px,3.7vw,25px);font-style:italic;margin:7px 0 0;color:#ec90b8}.hint{position:fixed;bottom:10px;left:0;right:0;text-align:center;color:#927082;font:10px monospace;letter-spacing:.15em;pointer-events:none}@keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}@media(max-height:480px){.dedication{padding-top:7px}.eyebrow{display:none}.message{font-size:17px}.name{font-size:15px;margin-top:2px}.hint{bottom:3px}}
+</style></head><body>
+<canvas id="screen" role="img" aria-label="Eight pink tulips bloom one by one with smooth pink petals, butterflies and drifting dandelion seeds. Tap to replay."></canvas>
+<header class="dedication"><div class="eyebrow">08 · 08</div><h1 class="message">Eight tulips for eight years<br>of everlasting love.</h1><p class="name">For you, Ara.</p></header><div class="hint">TAP TO BLOOM AGAIN</div>
+<script>
+(() => {
+  'use strict';
+  const screen = document.getElementById('screen');
+  const out = screen.getContext('2d', { alpha: false });
+  const paint = out;
+  const W = 620, H = 740;
+  const params = new URLSearchParams(location.search);
+  const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n));
+  const smooth = n => { n=clamp(n); return n*n*(3-2*n); };
+  const step = (t,a,b) => smooth((t-a)/(b-a));
+  const mix = (a,b,t) => a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+  const rgb = a => `rgb(${a.join(',')})`;
+  
+  let start = performance.now() - clamp(Number(params.get('t'))||0,0,15)*1000;
+  let width, height, dpr;
+  const flowers = [
+    {x:95,y:315,s:.86,r:-.28,delay:4.0},
+    {x:165,y:205,s:.96,r:-.18,delay:5.15},
+    {x:255,y:142,s:1.0,r:-.10,delay:6.30},
+    {x:355,y:165,s:1.02,r:.08,delay:7.45},
+    {x:455,y:220,s:.96,r:.21,delay:8.60},
+    {x:530,y:322,s:.88,r:.30,delay:9.75},
+    {x:220,y:365,s:1.02,r:-.13,delay:10.90},
+    {x:395,y:392,s:1.05,r:.13,delay:12.05}
+  ];
+  const stems=flowers.map(f=>({x:f.x,y:f.y,bend:(f.x-310)*.19}));
+  const branches = [
+    {x:48,y:365,bend:-105,n:8},{x:88,y:476,bend:-100,n:7},
+    {x:138,y:320,bend:-60,n:8},{x:535,y:353,bend:92,n:8},
+    {x:569,y:453,bend:108,n:7},{x:465,y:456,bend:60,n:6},
+    {x:185,y:453,bend:-60,n:6}
+  ];
+  function rand(i){const v=Math.sin(i*127.1+311.7)*43758.5453;return v-Math.floor(v);}
+  function resize(){
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    width=screen.clientWidth; height=screen.clientHeight;
+    screen.width=Math.round(width*dpr);screen.height=Math.round(height*dpr);
+
+  }
+  function path(a,b,c,d,stroke,w){
+    paint.beginPath();paint.moveTo(...a);paint.bezierCurveTo(...b,...c,...d);paint.strokeStyle=stroke;paint.lineWidth=w;paint.lineCap='round';paint.stroke();
+  }
+  function line(a,b,color,w=1.5){paint.beginPath();paint.moveTo(...a);paint.lineTo(...b);paint.strokeStyle=color;paint.lineWidth=w;paint.lineCap='round';paint.stroke();}
+  function dot(x,y,r,color){paint.beginPath();paint.arc(x,y,r,0,Math.PI*2);paint.fillStyle=color;paint.fill();}
+  function curvePoint(x,y,bend,u){
+    const baseX=310, baseY=695;return [baseX+(x-baseX)*u+bend*Math.sin(Math.PI*u),baseY+(y-baseY)*u];
+  }
+  function sway(x,y,t,i=0){return [x+Math.sin(t*.64+i*.69)*5.0*(695-y)/590,y+Math.sin(t*.49+i)*1.3];}
+  function stemCurve(x,y,bend,g,t,i,w=3){
+    if(g<=0)return;paint.beginPath();paint.moveTo(310,695);
+    for(let u=.025;u<g;u+=.025)paint.lineTo(...sway(...curvePoint(x,y,bend,u),t,i));
+    paint.lineTo(...sway(...curvePoint(x,y,bend,g),t,i));paint.strokeStyle='#4c8648';paint.lineWidth=w;paint.lineCap='round';paint.stroke();
+    paint.strokeStyle='#79ab61';paint.lineWidth=w*.38;paint.stroke();
+  }
+  function leaf(x,y,angle,len,wide,g,variant=0){
+    if(g<=0)return;paint.save();paint.translate(x,y);paint.rotate(angle);paint.scale(g,g);
+    const grad=paint.createLinearGradient(-wide,0,wide,0);grad.addColorStop(0,'#193c28');grad.addColorStop(.45,variant?'#559f52':'#376f39');grad.addColorStop(.60,variant?'#80b967':'#6a9c51');grad.addColorStop(1,'#21472c');
+    paint.beginPath();paint.moveTo(0,0);paint.bezierCurveTo(-wide,-len*.28,-wide*.75,-len*.75,0,-len);paint.bezierCurveTo(wide*.78,-len*.72,wide,-len*.22,0,0);paint.fillStyle=grad;paint.fill();
+    path([0,0],[-1,-len*.28],[1,-len*.7],[0,-len*.92],'rgba(172,207,136,.40)',.8);paint.restore();
+  }
+  function greenery(t){
+    branches.forEach((b,i)=>{
+      const g=step(t,.3+i*.13,4.1+i*.09);stemCurve(b.x,b.y,b.bend,g,t,i+10,4.0);
+      for(let j=0;j<b.n;j++){
+        const u=.24+j*.72/(b.n-1);if(g<u)continue;
+        const [x,y]=sway(...curvePoint(b.x,b.y,b.bend,u),t,i+10);
+        const side=(j%2?1:-1);const tilt=(b.x<310?-.6:.6)+side*(.65+rand(i*20+j)*.45);
+        leaf(x,y,tilt,40+rand(i*31+j)*23,11+rand(i*18+j)*6,step(g,u,u+.13),1);
+      }
+    });
+    stems.forEach((s,i)=>{
+      const g=step(t,i*.17,3.8+i*.12);stemCurve(s.x,s.y,s.bend,g,t,i,5.8);
+      for(let j=0;j<3;j++){
+        const u=.24+j*.16;if(g<u)continue;
+        const [x,y]=sway(...curvePoint(s.x,s.y,s.bend,u),t,i);
+        const side=(j%2?1:-1)*(i%2?1:-1);leaf(x,y,side*(.9+rand(i*31+j)*.55),90+rand(i*7+j)*40,12+rand(i*23+j)*5,step(g,u,u+.18));
+      }
+    });
+  }
+  // Six softly shaded tepals gradually unfold from a narrow bud to a wide cup.
+  function tulip(f,i,t){
+    const grow=step(t,2.6+i*.16,4.1+i*.16);if(!grow)return;
+    const open=step(t,f.delay,f.delay+2.65);
+    const [x,y]=sway(f.x,f.y,t,i);
+    paint.save();paint.translate(x,y);paint.rotate(f.r + Math.sin(t*.65+i)*.018);paint.scale(f.s*grow,f.s*grow);
+    const w=15+41*open,h=79+13*open;
+    function petal(coords,colors,highlight){
+      paint.beginPath();paint.moveTo(0,1);
+      for(const c of coords)paint.bezierCurveTo(...c);
+      paint.closePath();
+      const grad=paint.createLinearGradient(-w*.25,0,w*.28,-h);
+      colors.forEach(([at,c])=>grad.addColorStop(at,c));
+      paint.fillStyle=grad;paint.fill();
+      paint.save();paint.clip();
+      const sheen=paint.createRadialGradient(highlight*w,-h*.73,0,highlight*w,-h*.73,w*.92);
+      sheen.addColorStop(0,'rgba(255,238,247,.46)');sheen.addColorStop(1,'rgba(255,221,238,0)');
+      paint.fillStyle=sheen;paint.fillRect(-w*1.5,-h*1.3,w*3,h*1.4);paint.restore();
+      paint.strokeStyle='rgba(255,211,230,.24)';paint.lineWidth=.65;paint.stroke();
+    }
+    // The three rear petals flare outward, revealing the inside of the flower.
+    petal([[-w*.48,-h*.18,-w*1.12,-h*.57,-w*.99,-h*.88],[-w*.68,-h*1.08,-w*.27,-h*.94,-w*.08,-h*.66],[w*.22,-h*.32,w*.12,-4,0,1]],[[0,'#a42b60'],[.50,'#e57ba7'],[1,'#ffd0e4']],-.63);
+    petal([[-w*.48,-h*.28,-w*.55,-h*.84,-w*.18,-h*1.04],[w*.04,-h*1.13,w*.48,-h*.97,w*.49,-h*.58],[w*.49,-h*.26,w*.16,-4,0,1]],[[0,'#9c315c'],[.56,'#f3a4c4'],[1,'#ffe1eb']],.05);
+    petal([[w*.46,-h*.18,w*1.15,-h*.57,w*1.00,-h*.85],[w*.71,-h*1.07,w*.31,-h*.97,w*.09,-h*.67],[-w*.19,-h*.28,-w*.12,-4,0,1]],[[0,'#a32a5b'],[.52,'#e878a7'],[1,'#ffcade']],.64);
+    if(open>.04){
+      paint.save();paint.globalAlpha=open;paint.beginPath();paint.ellipse(0,-h*.62,w*.62,h*.16,0,0,Math.PI*2);
+      const inner=paint.createLinearGradient(0,-h*.8,0,-h*.46);inner.addColorStop(0,'#8d315b');inner.addColorStop(1,'#e888a6');paint.fillStyle=inner;paint.fill();
+      for(let j=0;j<5;j++){const q=(j-2)*w*.16;path([q*.30,-h*.48],[q*.45,-h*.55],[q,-h*.65],[q,-h*.70],'#eac58b',1.3);paint.beginPath();paint.ellipse(q,-h*.70,1.9,3.5,q*.025,0,Math.PI*2);paint.fillStyle='#a76a4d';paint.fill();}paint.restore();
+    }
+    // The front petals unfurl into a gently scalloped, rounded silhouette.
+    petal([[-w*.58,-2,-w*1.14,-h*.29,-w*1.12,-h*(.76-.10*open)],[-w*.79,-h*.91,-w*.26,-h*.76,w*.04,-h*.49],[w*.25,-h*.23,w*.12,-1,0,1]],[[0,'#ad2d62'],[.28,'#d85c90'],[.70,'#f9a6c9'],[1,'#ffcedf']],-.70);
+    petal([[w*.61,-2,w*1.14,-h*.31,w*1.11,-h*(.74-.08*open)],[w*.77,-h*.89,w*.23,-h*.73,-w*.06,-h*.46],[-w*.23,-h*.23,-w*.12,-1,0,1]],[[0,'#a62c5f'],[.35,'#dc6595'],[.73,'#f6a0c0'],[1,'#ffd5e5']],.71);
+    petal([[-w*.47,-2,-w*.75,-h*.32,-w*.51,-h*(.69-.11*open)],[-w*.29,-h*(.82-.09*open),w*.26,-h*(.83-.10*open),w*.51,-h*(.67-.11*open)],[w*.74,-h*.31,w*.48,-1,0,1]],[[0,'#ad3062'],[.34,'#e46a9e'],[.70,'#fbb4cf'],[1,'#ffe0eb']],-.15);
+    // Fine, translucent petal veins, not outlines or pixels.
+    for(let j=-2;j<=2;j++){const q=j*w*.13;path([q*.18,-4],[q*.75,-h*.21],[q*1.25,-h*.37],[q*1.38,-h*(.60-.09*open)],'rgba(255,221,233,.19)',.65);}
+    paint.restore();
+  }
+  function background(t){
+    const bg=paint.createRadialGradient(width*.5,height*.46,0,width*.5,height*.48,Math.max(width,height)*.76);
+    bg.addColorStop(0,'#25101e');bg.addColorStop(.45,'#110810');bg.addColorStop(1,'#020103');paint.fillStyle=bg;paint.fillRect(0,0,width,height);
+    // Small, out-of-focus lights keep the background soft and unobtrusive.
+    for(let i=0;i<38;i++){
+      const x=rand(i+200)*width, y=rand(i+600)*height;
+      const r=.6+rand(i+800)*1.6;
+      dot(x,y,r,`rgba(255,182,218,${.10+.17*(.5+.5*Math.sin(t*.7+i))})`);
+    }
+    // Falling dandelion seeds: a quiet backdrop, never above the flowers.
+    const seedCount=width<550?24:42;
+    for(let i=0;i<seedCount;i++){
+      const life=14+rand(i+1700)*20;
+      const age=t+rand(i+1800)*life;
+      const cycle=Math.floor(age/life);
+      const u=(age%life)/life;
+      const key=2000+i*113+cycle*7919;
+      const x=width*(.04+.92*rand(key))+Math.sin(u*6+rand(key+1)*6.28)*(15+rand(key+2)*35)+(u-.5)*(rand(key+3)-.5)*width*.23;
+      const y=-28+u*(height+56);
+      const size=7+rand(key+4)*11;
+      const angle=Math.sin(u*7+rand(key+5)*6.28)*.68;
+      paint.save();paint.translate(x,y);paint.rotate(angle);paint.scale(size,size);
+      paint.globalAlpha=.20;
+      paint.lineWidth=.055;paint.lineCap='round';paint.strokeStyle='#fff4ed';
+      paint.beginPath();
+      paint.moveTo(0,-.12);paint.quadraticCurveTo(.06,.40,.11,.79);
+      for(let j=0;j<11;j++){
+        const a=-1.38+j*.276;
+        const dx=Math.sin(a)*.83,dy=-Math.cos(a)*.83;
+        paint.moveTo(0,-.12);paint.quadraticCurveTo(dx*.57,-.30+dy*.32,dx,-.12+dy);
+        paint.moveTo(dx*.82,-.12+dy*.82);paint.lineTo(dx*.96-.10,-.12+dy*.96-.06);
+      }
+      paint.stroke();
+      paint.beginPath();paint.ellipse(.11,.80,.065,.13,-.2,0,Math.PI*2);paint.fillStyle='#e3cdbb';paint.fill();
+      paint.restore();
+    }
+    // Butterflies have independent flight paths and rhythmic wing beats.
+    const count=width<550?12:19;
+    for(let i=0;i<count;i++){
+      const phase=rand(i+900)*Math.PI*2, speed=.16+rand(i+930)*.23;
+      const x=width*(.06+.88*rand(i+960)) + Math.sin(t*speed+phase)*width*.10;
+      const y=height*(.18+.68*rand(i+980)) + Math.sin(t*speed*.75+phase*1.3)*height*.10;
+      const size=(9+rand(i+1000)*15)*Math.min(1.25,Math.max(.75,width/700));
+      const flap=.18+.82*Math.abs(Math.sin(t*(3.5+rand(i+1020)*2)+phase));
+      paint.save();paint.translate(x,y);paint.rotate(Math.sin(t*speed+phase)*.65);paint.scale(size,size);
+      paint.globalAlpha=(.28+rand(i+1040)*.35)*step(t,0,2.5);
+      for(const side of [-1,1]){
+        paint.save();paint.scale(side*flap,1);
+        const grad=paint.createLinearGradient(0,0,1,-.8);grad.addColorStop(0,'#a55184');grad.addColorStop(.56,'#f2a7d0');grad.addColorStop(1,'#ffe1ee');
+        paint.fillStyle=grad;
+        paint.beginPath();paint.moveTo(0,0);paint.bezierCurveTo(.1,-.64,.78,-1.09,1.12,-.75);paint.bezierCurveTo(1.36,-.37,.65,.09,.04,.13);paint.bezierCurveTo(.68,-.08,1.04,.35,.71,.67);paint.bezierCurveTo(.36,.91,.08,.38,0,0);paint.fill();
+        paint.strokeStyle='rgba(255,226,244,.65)';paint.lineWidth=.035;paint.stroke();
+        paint.beginPath();paint.moveTo(.05,.05);paint.quadraticCurveTo(.56,-.35,.93,-.66);paint.moveTo(.05,.10);paint.quadraticCurveTo(.49,.28,.63,.51);paint.stroke();
+        paint.restore();
+      }
+      paint.strokeStyle='#e8c3d9';paint.lineWidth=.075;paint.lineCap='round';paint.beginPath();paint.moveTo(0,-.24);paint.lineTo(0,.35);paint.moveTo(0,-.24);paint.quadraticCurveTo(-.09,-.39,-.21,-.45);paint.moveTo(0,-.24);paint.quadraticCurveTo(.09,-.39,.21,-.45);paint.stroke();paint.restore();
+    }
+  }
+  function bouquet(t){
+    greenery(t);
+    flowers.forEach((f,i)=>tulip(f,i,t));
+    if(t>2){const g=step(t,2,4);path([279,665],[292,653],[327,655],[338,666],`rgba(134,118,77,${g})`,4);path([281,672],[300,663],[321,665],[336,672],`rgba(184,155,106,${g})`,3);}
+  }
+  let last=0;
+  function frame(now){
+    requestAnimationFrame(frame);if(now-last<16)return;last=now;
+    const t=Math.max(0,(now-start)/1000);
+    paint.setTransform(dpr,0,0,dpr,0,0);
+    background(t);
+    const top=Math.min(150,height*.22),bottom=28;
+    const scale=Math.min(width/(W+65),(height-top-bottom)/H)*.99;
+    paint.save();paint.translate((width-W*scale)/2,top+(height-top-bottom-H*scale)/2);paint.scale(scale,scale);
+    bouquet(t);paint.restore();
+  }
+  function replay(){start=performance.now();}
+  screen.addEventListener('click',replay);
+  window.addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Space'||e.key.toLowerCase()==='r'){e.preventDefault();replay();}});
+  window.addEventListener('resize',resize);resize();requestAnimationFrame(frame);
+})();
+
+</script></body></html>
